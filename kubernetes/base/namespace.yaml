@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cloudretail
+  labels:
+    app: cloudretail
+    environment: production
+---
+# ConfigMap for shared configuration
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cloudretail-config
+  namespace: cloudretail
+data:
+  ASPNETCORE_ENVIRONMENT: "Production"
+  OpenTelemetry__Endpoint: "http://otel-collector:4317"
+  Jwt__Issuer: "CloudRetail.Identity"
+  Jwt__Audience: "CloudRetail.Services"
+---
+# Secret for sensitive data (in production, use Azure Key Vault)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cloudretail-secrets
+  namespace: cloudretail
+type: Opaque
+stringData:
+  JWT_KEY: "CloudRetailSecureJwtKey2024AzureVueDotNet!"
+  SQL_CONNECTION_STRING: "Server=sqlserver;Database=CloudRetail;User Id=sa;Password=YourStrong!Passw0rd;TrustServerCertificate=true;"
+  REDIS_CONNECTION_STRING: "redis:6379"
+  SERVICEBUS_CONNECTION_STRING: ""
+  APPINSIGHTS_CONNECTION_STRING: ""

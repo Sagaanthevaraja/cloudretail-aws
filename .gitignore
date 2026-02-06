@@ -1,0 +1,14 @@
+# .NET
+bin/
+obj/
+
+# Node
+node_modules/
+dist/
+
+# VS
+.vs/
+
+# OS
+Thumbs.db
+.DS_Store

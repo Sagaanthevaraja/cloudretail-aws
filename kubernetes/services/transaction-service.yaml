@@ -1,0 +1,110 @@
+# Transaction Service Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: transaction-service
+  namespace: cloudretail
+  labels:
+    app: transaction-service
+    tier: backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: transaction-service
+  template:
+    metadata:
+      labels:
+        app: transaction-service
+        tier: backend
+    spec:
+      containers:
+      - name: transaction-service
+        image: ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/cloudretail/transaction-service:latest
+        ports:
+        - containerPort: 80
+        env:
+        - name: ASPNETCORE_ENVIRONMENT
+          valueFrom:
+            configMapKeyRef:
+              name: cloudretail-config
+              key: ASPNETCORE_ENVIRONMENT
+        - name: ConnectionStrings__DefaultConnection
+          valueFrom:
+            secretKeyRef:
+              name: cloudretail-secrets
+              key: SQL_CONNECTION_STRING
+        - name: AWS__SNS__OrderEventsTopicArn
+          valueFrom:
+            secretKeyRef:
+              name: cloudretail-secrets
+              key: SNS_ORDER_EVENTS_TOPIC_ARN
+        - name: AWS__Region
+          valueFrom:
+            configMapKeyRef:
+              name: cloudretail-config
+              key: AWS_REGION
+        - name: Jwt__Key
+          valueFrom:
+            secretKeyRef:
+              name: cloudretail-secrets
+              key: JWT_KEY
+        resources:
+          requests:
+            cpu: "200m"
+            memory: "256Mi"
+          limits:
+            cpu: "1000m"
+            memory: "1Gi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 80
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 80
+          initialDelaySeconds: 5
+          periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: transaction-service
+  namespace: cloudretail
+spec:
+  selector:
+    app: transaction-service
+  ports:
+  - port: 80
+    targetPort: 80
+  type: ClusterIP
+---
+# HPA for Transaction Service
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: transaction-service-hpa
+  namespace: cloudretail
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: transaction-service
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 60
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 70

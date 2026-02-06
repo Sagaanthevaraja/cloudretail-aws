@@ -1,0 +1,254 @@
+# yaml-language-server: $schema=
+# AWS SAM Template for CloudRetail Lambda Functions
+# Note: This template uses CloudFormation intrinsic functions (Fn::GetAtt, Fn::Sub, Ref)
+# which are valid AWS CloudFormation/SAM syntax
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: CloudRetail AWS Lambda Functions
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 256
+    Runtime: dotnet8
+    Architectures:
+      - x86_64
+    Environment:
+      Variables:
+        ASPNETCORE_ENVIRONMENT: Production
+        FROM_EMAIL: noreply@cloudretail.com
+
+Resources:
+  # SQS Queues for event processing
+  OrderEventsQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: cloudretail-order-events
+      VisibilityTimeout: 180
+      MessageRetentionPeriod: 1209600
+      RedrivePolicy:
+        deadLetterTargetArn:
+          Fn::GetAtt: [OrderEventsDeadLetterQueue, Arn]
+        maxReceiveCount: 3
+
+  OrderEventsDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: cloudretail-order-events-dlq
+      MessageRetentionPeriod: 1209600
+
+  CartEventsQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: cloudretail-cart-events
+      VisibilityTimeout: 180
+      MessageRetentionPeriod: 1209600
+      RedrivePolicy:
+        deadLetterTargetArn:
+          Fn::GetAtt: [CartEventsDeadLetterQueue, Arn]
+        maxReceiveCount: 3
+
+  CartEventsDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: cloudretail-cart-events-dlq
+      MessageRetentionPeriod: 1209600
+
+  FulfillmentEventsQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: cloudretail-fulfillment-events
+      VisibilityTimeout: 180
+      MessageRetentionPeriod: 1209600
+      RedrivePolicy:
+        deadLetterTargetArn:
+          Fn::GetAtt: [FulfillmentEventsDeadLetterQueue, Arn]
+        maxReceiveCount: 3
+
+  FulfillmentEventsDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: cloudretail-fulfillment-events-dlq
+      MessageRetentionPeriod: 1209600
+
+  # SNS Topics for pub/sub
+  OrderEventsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: cloudretail-order-events
+
+  CartEventsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: cloudretail-cart-events
+
+  FulfillmentEventsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: cloudretail-fulfillment-events
+
+  # Note: SNS to SQS subscriptions should be configured separately via AWS CLI or Console:
+  # aws sns subscribe --topic-arn <OrderEventsTopicArn> --protocol sqs --notification-endpoint <OrderEventsQueueArn>
+  # This avoids YAML schema validation issues in VS Code while keeping the template valid
+
+  # Lambda Functions
+  ProcessOrderEventsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: cloudretail-process-order-events
+      CodeUri: ./
+      Handler: AwsLambdaFunctions::AwsLambdaFunctions.Functions.OrderFunctions::ProcessOrderEvents
+      Description: Processes order events from SQS
+      Events:
+        SQSEvent:
+          Type: SQS
+          Properties:
+            Queue:
+              Fn::GetAtt: [OrderEventsQueue, Arn]
+            BatchSize: 10
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
+      Policies:
+        - SQSPollerPolicy:
+            QueueName:
+              Fn::GetAtt: [OrderEventsQueue, QueueName]
+        - SESCrudPolicy:
+            IdentityName: "*"
+
+  GenerateDailyOrderReportFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: cloudretail-daily-order-report
+      CodeUri: ./
+      Handler: AwsLambdaFunctions::AwsLambdaFunctions.Functions.OrderFunctions::GenerateDailyOrderReport
+      Description: Generates daily order reports
+      Events:
+        ScheduleEvent:
+          Type: Schedule
+          Properties:
+            Schedule: cron(0 6 * * ? *)
+            Description: Run daily at 6 AM UTC
+      Policies:
+        - S3CrudPolicy:
+            BucketName:
+              Ref: ReportsBucket
+
+  ProcessCartEventsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: cloudretail-process-cart-events
+      CodeUri: ./
+      Handler: AwsLambdaFunctions::AwsLambdaFunctions.Functions.CartFunctions::ProcessCartEvents
+      Description: Processes cart events from SQS
+      Events:
+        SQSEvent:
+          Type: SQS
+          Properties:
+            Queue:
+              Fn::GetAtt: [CartEventsQueue, Arn]
+            BatchSize: 10
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
+      Policies:
+        - SQSPollerPolicy:
+            QueueName:
+              Fn::GetAtt: [CartEventsQueue, QueueName]
+
+  SendAbandonedCartRemindersFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: cloudretail-abandoned-cart-reminders
+      CodeUri: ./
+      Handler: AwsLambdaFunctions::AwsLambdaFunctions.Functions.CartFunctions::SendAbandonedCartReminders
+      Description: Sends abandoned cart reminder emails
+      Events:
+        ScheduleEvent:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 hour)
+            Description: Run every hour
+      Policies:
+        - SESCrudPolicy:
+            IdentityName: "*"
+
+  CleanupOldCartsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: cloudretail-cleanup-old-carts
+      CodeUri: ./
+      Handler: AwsLambdaFunctions::AwsLambdaFunctions.Functions.CartFunctions::CleanupOldCarts
+      Description: Cleans up old abandoned carts
+      Events:
+        ScheduleEvent:
+          Type: Schedule
+          Properties:
+            Schedule: cron(0 2 * * ? *)
+            Description: Run daily at 2 AM UTC
+
+  ProcessFulfillmentEventsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: cloudretail-process-fulfillment-events
+      CodeUri: ./
+      Handler: AwsLambdaFunctions::AwsLambdaFunctions.Functions.FulfillmentFunctions::ProcessFulfillmentEvents
+      Description: Processes fulfillment events from SQS
+      Events:
+        SQSEvent:
+          Type: SQS
+          Properties:
+            Queue:
+              Fn::GetAtt: [FulfillmentEventsQueue, Arn]
+            BatchSize: 10
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
+      Policies:
+        - SQSPollerPolicy:
+            QueueName:
+              Fn::GetAtt: [FulfillmentEventsQueue, QueueName]
+        - SESCrudPolicy:
+            IdentityName: "*"
+
+  # S3 Bucket for reports (name auto-generated by CloudFormation)
+  ReportsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      Tags:
+        - Key: Purpose
+          Value: CloudRetail Reports
+
+Outputs:
+  OrderEventsQueueUrl:
+    Description: URL of the Order Events SQS Queue
+    Value:
+      Ref: OrderEventsQueue
+
+  CartEventsQueueUrl:
+    Description: URL of the Cart Events SQS Queue
+    Value:
+      Ref: CartEventsQueue
+
+  FulfillmentEventsQueueUrl:
+    Description: URL of the Fulfillment Events SQS Queue
+    Value:
+      Ref: FulfillmentEventsQueue
+
+  OrderEventsTopicArn:
+    Description: ARN of the Order Events SNS Topic
+    Value:
+      Ref: OrderEventsTopic
+
+  CartEventsTopicArn:
+    Description: ARN of the Cart Events SNS Topic
+    Value:
+      Ref: CartEventsTopic
+
+  FulfillmentEventsTopicArn:
+    Description: ARN of the Fulfillment Events SNS Topic
+    Value:
+      Ref: FulfillmentEventsTopic

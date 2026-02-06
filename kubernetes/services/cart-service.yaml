@@ -1,0 +1,111 @@
+# Shopping Cart Service Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cart-service
+  namespace: cloudretail
+  labels:
+    app: cart-service
+    tier: backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: cart-service
+  template:
+    metadata:
+      labels:
+        app: cart-service
+        tier: backend
+    spec:
+      containers:
+      - name: cart-service
+        image: ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/cloudretail/cart-service:latest
+        ports:
+        - containerPort: 80
+        env:
+        - name: ASPNETCORE_ENVIRONMENT
+          valueFrom:
+            configMapKeyRef:
+              name: cloudretail-config
+              key: ASPNETCORE_ENVIRONMENT
+        - name: ConnectionStrings__Redis
+          valueFrom:
+            secretKeyRef:
+              name: cloudretail-secrets
+              key: REDIS_CONNECTION_STRING
+        - name: AWS__SNS__CartEventsTopicArn
+          valueFrom:
+            secretKeyRef:
+              name: cloudretail-secrets
+              key: SNS_CART_EVENTS_TOPIC_ARN
+        - name: AWS__Region
+          valueFrom:
+            configMapKeyRef:
+              name: cloudretail-config
+              key: AWS_REGION
+        - name: Jwt__Key
+          valueFrom:
+            secretKeyRef:
+              name: cloudretail-secrets
+              key: JWT_KEY
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "256Mi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 80
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 80
+          initialDelaySeconds: 5
+          periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cart-service
+  namespace: cloudretail
+spec:
+  selector:
+    app: cart-service
+  ports:
+  - port: 80
+    targetPort: 80
+  type: ClusterIP
+---
+# HPA for Cart Service
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: cart-service-hpa
+  namespace: cloudretail
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: cart-service
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+      - type: Percent
+        value: 100
+        periodSeconds: 15

@@ -1,0 +1,192 @@
+version: '3.8'
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: cloudretail-sqlserver
+    restart: always
+    ports:
+      - "1433:1433"
+    environment:
+      - ACCEPT_EULA=Y
+      - SA_PASSWORD=YourStrong@Passw0rd
+      - MSSQL_PID=Developer
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    networks:
+      - cloudretail-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: cloudretail-redis
+    restart: always
+    ports:
+      - "6379:6379"
+    networks:
+      - cloudretail-network
+
+  api-management:
+    build:
+      context: ./services/ApiManagement
+      dockerfile: Dockerfile
+    container_name: cloudretail-api-management
+    restart: always
+    ports:
+      - "5000:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:80
+      - ConnectionStrings__SqlServer=Server=sqlserver;Database=CloudRetail;User Id=sa;Password=YourStrong@Passw0rd;TrustServerCertificate=True
+      - Redis__ConnectionString=redis:6379
+      - JWT__Secret=SuperSecretKeyForJWTAuthentication123456789
+      - JWT__Issuer=https://cloudretail.com
+      - JWT__Audience=https://cloudretail.com
+      - Services__Catalog=http://catalog-service:80
+      - Services__Cart=http://cart-service:80
+      - Services__Transaction=http://transaction-service:80
+      - Services__Identity=http://identity-service:80
+    depends_on:
+      - sqlserver
+      - redis
+      - catalog-service
+      - cart-service
+      - transaction-service
+      - identity-service
+    networks:
+      cloudretail-network:
+        aliases:
+          - api-gateway
+
+  identity-service:
+    build:
+      context: ./services/IdentityService
+      dockerfile: Dockerfile
+    container_name: cloudretail-identity-service
+    restart: always
+    ports:
+      - "5001:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:80
+      - ConnectionStrings__SqlServer=Server=sqlserver;Database=CloudRetail;User Id=sa;Password=YourStrong@Passw0rd;TrustServerCertificate=True
+      - JWT__Secret=SuperSecretKeyForJWTAuthentication123456789
+      - JWT__Issuer=https://cloudretail.com
+      - JWT__Audience=https://cloudretail.com
+      - JWT__ExpiryInMinutes=1440
+    depends_on:
+      - sqlserver
+    networks:
+      - cloudretail-network
+
+  catalog-service:
+    build:
+      context: ./services/CatalogService
+      dockerfile: Dockerfile
+    container_name: cloudretail-catalog-service
+    restart: always
+    ports:
+      - "5002:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:80
+      - ConnectionStrings__SqlServer=Server=sqlserver;Database=CloudRetail;User Id=sa;Password=YourStrong@Passw0rd;TrustServerCertificate=True
+      - Redis__ConnectionString=redis:6379
+      - AWS__Region=us-east-1
+      - JWT__Secret=SuperSecretKeyForJWTAuthentication123456789
+      - JWT__Issuer=https://cloudretail.com
+      - JWT__Audience=https://cloudretail.com
+    depends_on:
+      - sqlserver
+      - redis
+    networks:
+      - cloudretail-network
+
+  cart-service:
+    build:
+      context: ./services/ShoppingCartService
+      dockerfile: Dockerfile
+    container_name: cloudretail-cart-service
+    restart: always
+    ports:
+      - "5003:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:80
+      - ConnectionStrings__Redis=redis:6379
+      - JWT__Secret=SuperSecretKeyForJWTAuthentication123456789
+      - JWT__Issuer=https://cloudretail.com
+      - JWT__Audience=https://cloudretail.com
+      - OpenTelemetry__Endpoint=http://otel-collector:4317
+    depends_on:
+      - redis
+    networks:
+      - cloudretail-network
+
+  transaction-service:
+    build:
+      context: ./services/TransactionService
+      dockerfile: Dockerfile
+    container_name: cloudretail-transaction-service
+    restart: always
+    ports:
+      - "5004:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:80
+      - ConnectionStrings__DefaultConnection=Server=sqlserver;Database=CloudRetailOrders;User Id=sa;Password=YourStrong@Passw0rd;TrustServerCertificate=True
+      - JWT__Secret=SuperSecretKeyForJWTAuthentication123456789
+      - JWT__Issuer=https://cloudretail.com
+      - JWT__Audience=https://cloudretail.com
+      - Services__CatalogService=http://catalog-service:80
+      - Services__FulfillmentService=http://fulfillment-service:80
+      - OpenTelemetry__Endpoint=http://otel-collector:4317
+    depends_on:
+      - sqlserver
+      - catalog-service
+      - fulfillment-service
+    networks:
+      - cloudretail-network
+
+  fulfillment-service:
+    build:
+      context: ./services/FulfillmentService
+      dockerfile: Dockerfile
+    container_name: cloudretail-fulfillment-service
+    restart: always
+    ports:
+      - "5005:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:80
+      - ConnectionStrings__DefaultConnection=Server=sqlserver;Database=CloudRetailFulfillment;User Id=sa;Password=YourStrong@Passw0rd;TrustServerCertificate=True
+      - JWT__Secret=SuperSecretKeyForJWTAuthentication123456789
+      - JWT__Issuer=https://cloudretail.com
+      - JWT__Audience=https://cloudretail.com
+      - OpenTelemetry__Endpoint=http://otel-collector:4317
+    depends_on:
+      - sqlserver
+    networks:
+      - cloudretail-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: cloudretail-frontend
+    restart: always
+    ports:
+      - "8081:80"
+    environment:
+      - VUE_APP_API_URL=http://localhost:5000/api
+    depends_on:
+      - api-management
+    networks:
+      - cloudretail-network
+
+volumes:
+  sqlserver_data:
+    driver: local
+
+networks:
+  cloudretail-network:
+    driver: bridge

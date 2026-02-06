@@ -1,0 +1,105 @@
+{
+  "Routes": [
+    {
+      "DownstreamPathTemplate": "/api/Products/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{"Host": "catalog-service", "Port": 80}],
+      "UpstreamPathTemplate": "/api/v1/catalog/products/{everything}",
+      "UpstreamHttpMethod": ["Get", "Post", "Put", "Delete"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/Products/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{"Host": "catalog-service", "Port": 80}],
+      "UpstreamPathTemplate": "/api/catalog/products/{everything}",
+      "UpstreamHttpMethod": ["Get", "Post", "Put", "Delete"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/Products",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{"Host": "catalog-service", "Port": 80}],
+      "UpstreamPathTemplate": "/api/v1/catalog/products",
+      "UpstreamHttpMethod": ["Get", "Post"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/Products",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{"Host": "catalog-service", "Port": 80}],
+      "UpstreamPathTemplate": "/api/catalog/products",
+      "UpstreamHttpMethod": ["Get", "Post"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/v1/Cart/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{"Host": "cart-service", "Port": 80}],
+      "UpstreamPathTemplate": "/api/v1/cart/{everything}",
+      "UpstreamHttpMethod": ["Get", "Post", "Put", "Delete"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/v1/Cart/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{"Host": "cart-service", "Port": 80}],
+      "UpstreamPathTemplate": "/api/cart/{everything}",
+      "UpstreamHttpMethod": ["Get", "Post", "Put", "Delete"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/v1.0/Orders/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{"Host": "transaction-service", "Port": 80}],
+      "UpstreamPathTemplate": "/api/v1/orders/{everything}",
+      "UpstreamHttpMethod": ["Get", "Post", "Put"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/v1.0/Orders/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{"Host": "transaction-service", "Port": 80}],
+      "UpstreamPathTemplate": "/api/transactions/orders/{everything}",
+      "UpstreamHttpMethod": ["Get", "Post", "Put"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/v1.0/Orders",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{"Host": "transaction-service", "Port": 80}],
+      "UpstreamPathTemplate": "/api/transactions/orders",
+      "UpstreamHttpMethod": ["Get", "Post"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/Auth/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{"Host": "identity-service", "Port": 80}],
+      "UpstreamPathTemplate": "/api/v1/auth/{everything}",
+      "UpstreamHttpMethod": ["Post"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/Auth/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{"Host": "identity-service", "Port": 80}],
+      "UpstreamPathTemplate": "/api/identity/{everything}",
+      "UpstreamHttpMethod": ["Get", "Post", "Put"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/Users/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{"Host": "identity-service", "Port": 80}],
+      "UpstreamPathTemplate": "/api/v1/users/{everything}",
+      "UpstreamHttpMethod": ["Get", "Put", "Delete"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/Users/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{"Host": "identity-service", "Port": 80}],
+      "UpstreamPathTemplate": "/api/users/{everything}",
+      "UpstreamHttpMethod": ["Get", "Put", "Delete"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/Fulfillment/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{"Host": "fulfillment-service", "Port": 80}],
+      "UpstreamPathTemplate": "/api/v1/fulfillment/{everything}",
+      "UpstreamHttpMethod": ["Get", "Post", "Put"]
+    }
+  ],
+  "GlobalConfiguration": {
+    "BaseUrl": "http://localhost:5000"
+  }
+}
